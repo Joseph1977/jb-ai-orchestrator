@@ -2,8 +2,8 @@
 Model: Auto
 Iteration: 20 of 20
 Length caps: plan 150, review 50
-State: reviewed
-Outcome: none
+State: limit-reached
+Outcome: limit-reached at iteration 20 of 20, open points 0/1/0
 Working branch: feature/opencode-engine-plan
 Branch authorization: approved-current@4eb8f1ed3ee873fece107ef8deff7810efb2e4db
 Planner mode: subagent
@@ -14,4 +14,4 @@ Trend: v1=1, v2=3, v3=2, v4=4, v5=1, v6=1, v7=3, v8=2, v9=2, v10=1, v11=1, v12=1
 Next point ID: P030
 Retired point IDs: none
 Stop reason: none
-Next action: decide after review v20 (CHANGES_REQUESTED, P028 maintained, P029 closed)
+Next action: user K for more iterations; estimate 1 (one narrow major left; P028 maintained since v18, a user decision candidate)
