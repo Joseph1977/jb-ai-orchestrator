@@ -1,14 +1,15 @@
-# Plan-review: exhaustive first audit, converging later rounds, and task memory
+# Plan-review: checklist-driven first audit, converging later rounds, and task memory
 
 - **Date:** 2026-11-26
 - **Branch:** `fix/plan-review-convergence` (pull request #29 against `feature/opencode-engine-plan`)
 
 ## What changed
 
-- The first review of a run is a full audit. The reviewer is given a checklist of
+- The first review of a run is a checklist-driven audit. The reviewer is given a checklist of
   every brief Constraint, In and Out item, numbered question and Done criterion,
-  plus every plan anchor, and reports every blocker, major and minor it finds in
-  that one review. `## Coverage` must list each checklist item exactly once.
+  plus every plan anchor, is asked to report every blocker, major and minor it finds in
+  that one review, and must list each checklist item exactly once in `## Coverage`.
+  This guarantees every item was addressed, not that every defect was found.
 - Briefs number their items (`C-n`, `In-n`, `Out-n`, `Q<n>`, `Done`), plans anchor
   every line (`D1`, `S2`, ...), and review points cite anchors:
   `N. P### [sev] (<anchors>) issue → fix`.
@@ -104,6 +105,18 @@
 - Tests: `test_memory_build.py` added; `test_commit_check.py`,
   `test_prompt_build.py`, `test_skill_contract.py` and `test_preflight.py` were
   extended. `references/validation.md` adds manual checks M10–M15.
+
+## Known limitations
+
+- M13 (audit recall on the `opencode-engine-replan` replay) is not met. Four identical
+  two-model runs matched 9, 9, 6 and 3 of the 16 rubric defects (median 7.5; target 10),
+  and the best single audit matched 6. First-audit recall is not exhaustive and varies
+  between runs; later converge rounds and the late-finding rules are the backstop.
+- M12b (a real converge reviewer detecting a planted non-blocker on an unchanged anchor) is
+  not met: in two trials the reviewer did not raise it. Late-finding routing itself (M12)
+  passes.
+- Both are documented, non-blocking validation failures. The frozen rubric and all runs are
+  in `.cursor/skills/plan-review/references/m13-rubric.md`.
 
 ## Why
 
