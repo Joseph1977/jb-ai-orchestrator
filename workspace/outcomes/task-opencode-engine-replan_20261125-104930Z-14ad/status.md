@@ -1,8 +1,8 @@
 # Status — OpenCodeExecutionEngine implementation plan (continued)
 Model: Auto
-Iteration: 20 of 22
+Iteration: 21 of 22
 Length caps: plan 150, review 50
-State: planning
+State: planner-running
 Outcome: none
 Working branch: feature/opencode-engine-plan
 Branch authorization: approved-current@4eb8f1ed3ee873fece107ef8deff7810efb2e4db
@@ -14,4 +14,4 @@ Trend: v1=1, v2=3, v3=2, v4=4, v5=1, v6=1, v7=3, v8=2, v9=2, v10=1, v11=1, v12=1
 Next point ID: P030
 Retired point IDs: none
 Stop reason: none
-Next action: user granted K=2 (limit 22); planner writes plan v21
+Next action: planner writes plan v21 — attempt 1
