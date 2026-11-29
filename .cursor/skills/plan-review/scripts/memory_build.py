@@ -726,9 +726,10 @@ def apply_review(memory: Memory, brief: str, plan: str, review: str, scope: str,
     }
 
 
-def _point_key(point: dict[str, Any]) -> tuple[str, frozenset[str], str]:
-    words = " ".join(re.findall(r"[a-z0-9]+", point["issue"].lower()))
-    return point["severity"], frozenset(point["anchors"]), words
+def _point_key(point: dict[str, Any]) -> tuple[str, frozenset[str], str, str]:
+    def words(text: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+    return point["severity"], frozenset(point["anchors"]), words(point["issue"]), words(point["fix"])
 
 
 def merge_reviews(primary: str, second: str, next_id: str) -> tuple[str, dict[str, int]]:
@@ -736,8 +737,8 @@ def merge_reviews(primary: str, second: str, next_id: str) -> tuple[str, dict[st
 
     The primary review keeps its points, IDs, order and pushback assessment. A second-review
     point is dropped only when it repeats a primary point exactly (same severity, anchor set and
-    normalized issue words) or keeps an earlier ID that the primary also keeps or whose rebuttal
-    it accepted; every other new point gets the next free ID. Coverage is the union of both.
+    normalized issue and fix words) or keeps an earlier ID that the primary also keeps or whose
+    rebuttal it accepted; every other new point gets the next free ID. Coverage is the union of both.
     """
     points, coverage, _obs, accepted, _failures = parse_review(primary)
     extra, extra_coverage, _obs2, _accepted2, _failures2 = parse_review(second)

@@ -72,7 +72,7 @@
   --second-audit`), before the audit reviewer. `memory_build.py merge` validates
   both files separately, then rewrites `review.md` deterministically: primary
   points, IDs and pushback assessment kept; second-review points renumbered
-  after them; only exact repeats (severity, anchor set, normalized issue words)
+  after them; only exact repeats (severity, anchor set, normalized issue and fix words)
   dropped; coverage unioned; Verdict recomputed; `review-2.md` deleted.
   Overlapping but non-identical points stay separate: on the replay, true
   duplicates shared at most 0.15 word overlap, so no looser rule could tell them

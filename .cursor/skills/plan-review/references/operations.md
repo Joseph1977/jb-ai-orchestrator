@@ -140,10 +140,10 @@ IDs and the soft limit. Exit 1 means the floor is still too large: stop and ask 
   their guards. It validates `review.md` and `review-2.md` separately (exit 1 prefixes each failure
   with its file), then rewrites `review.md` as one review and deletes `review-2.md`. The primary
   review keeps its IDs, order and pushback assessment; a second-review point is dropped only when
-  it repeats a primary point exactly (severity, anchor set and normalized issue words) or keeps an
+  it repeats a primary point exactly (severity, anchor set and normalized issue and fix words) or keeps an
   earlier ID the primary keeps or accepted; other new points get the next free IDs. Coverage is
   the union, and the Verdict is recomputed from the merged points. Overlapping points that are
-  not exact repeats stay separate, and the planner answers each.
+  not exact repeats, including the same issue with a different fix, stay separate, and the planner answers each.
 - `update --scope <scope>`: after the reviewer returns and review.md validates; it applies the
   scope, `[late]`, Observations and Coverage rules, closes points, and prints the counts and
   `next_id` for status.md. `compact: true` triggers the memory gate.

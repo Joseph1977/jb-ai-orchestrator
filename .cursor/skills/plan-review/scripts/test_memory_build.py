@@ -358,7 +358,7 @@ Model: second-model-1
 Verdict: CHANGES_REQUESTED
 
 ## Points
-1. P001 [major] (C-1, D2) deadline is UNBOUNDED. → Bound it differently.
+1. P001 [major] (C-1, D2) deadline is UNBOUNDED. → bound it!
 2. P002 [minor] (D1) Wrapper has no test → Add one.
 
 ## Coverage
@@ -389,6 +389,13 @@ class MergeTests(unittest.TestCase):
         self.assertIn("3. P003 [minor] (D1)", merged)
         self.assertIn("- D2: P001, P002\n", merged)
         memory_build.apply_review(fresh_memory(), BRIEF, PLAN_V1, merged, "audit", [], "P001")
+
+    def test_same_issue_with_a_different_fix_is_kept(self) -> None:
+        second = SECOND_V1.replace("→ bound it!", "→ Bound it per request.")
+        merged, counts = memory_build.merge_reviews(REVIEW_V1, second, "P001")
+        self.assertEqual(counts, {"points": 3, "from_second": 2, "duplicates": 0})
+        self.assertIn("→ Bound it.", merged)
+        self.assertIn("→ Bound it per request.", merged)
 
     def test_second_review_ids_the_primary_keeps_or_accepted_are_dropped(self) -> None:
         primary = review(2, "1. P004 [major] (D2) Still unbounded → Bound it.",

@@ -76,7 +76,13 @@ unchanged text, is excluded: no v1 audit can be expected to raise it.
     against containment checks does not count.
   - P025 needs the headless set to be incomplete; asking for more gating of workspace-free runs
     argues the opposite and does not count.
-- Pass: at least 10 of 16 (60%).
+- One run's score is never the M13 result. Pre-registered decision rule (fixed on 2026-11-29,
+  before the repeat runs): run the identical pairing four times at one skill commit, each on a
+  fresh copy of the replay task with fresh reviewer subagents and a fresh scorer. M13 is met only
+  if at least 3 of the 4 runs match 10 or more of 16 **and** the median of the four is at least 10.
+  Anything else leaves M13 unmet, and the table below reports all four scores. A scorer's match
+  that contradicts a standing ruling is overruled and the override recorded. Swapping which model
+  is primary is a secondary experiment, tried only after the identical-pairing runs.
 
 ## Recorded runs
 
