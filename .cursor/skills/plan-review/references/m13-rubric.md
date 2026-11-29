@@ -101,3 +101,21 @@ The merged run had 25 points (12 + 13, no exact repeats, 4 near-duplicate pairs)
 P002, P003, P005, P007, P008, P017, P021 and P023. Its first scoring also counted P009; that was
 overruled because the matched point names no D21 fallback secret, as the standing P009 ruling
 requires. Rounds to consensus were not measured.
+
+### Repeat-run decision (2026-11-29, rule above)
+
+Identical pairing: audit reviewer gpt-5.6-sol-medium, second audit gemini-4-carbon-medium. Run 1 is
+the 2026-11-26 run at `feff1c1`; runs 2–4 used byte-identical prompts (same sha256) at the commit
+that added this section's parent change. Each run used fresh reviewer subagents on the committed
+task state; runs 2–4 were scored by independent fresh scorers.
+
+| Run | Points merged | Matched |
+|---|---|---|
+| 1 | 25 | 9/16 |
+| 2 | 22 | 9/16 |
+| 3 | 17 | 6/16 |
+| 4 | 24 | 3/16 |
+
+Runs at or above 10: 0 of 4; median 7.5. **M13 is not met.** Run 2's primary review first failed
+format because it wrote coverage lists without spaces (`- C-2: P001,P003`), copying the rendered
+checklist; the coverage parser now accepts both separators.

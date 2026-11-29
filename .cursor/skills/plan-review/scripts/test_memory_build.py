@@ -390,6 +390,12 @@ class MergeTests(unittest.TestCase):
         self.assertIn("- D2: P001, P002\n", merged)
         memory_build.apply_review(fresh_memory(), BRIEF, PLAN_V1, merged, "audit", [], "P001")
 
+    def test_coverage_accepts_lists_without_spaces(self) -> None:
+        spaced = SECOND_V1.replace("- C-1, D2: P001", "- C-1,D2: P001,P002")
+        points, coverage, _o, _a, failures = memory_build.parse_review(spaced)
+        self.assertEqual(failures, [])
+        self.assertEqual(coverage["D2"], ["P001", "P002"])
+
     def test_same_issue_with_a_different_fix_is_kept(self) -> None:
         second = SECOND_V1.replace("→ bound it!", "→ Bound it per request.")
         merged, counts = memory_build.merge_reviews(REVIEW_V1, second, "P001")

@@ -95,8 +95,12 @@
   longest accepted checklist.
 - Validation status: M12 routing passes; M12b detection is unmet (in two
   deliberate trials the converge reviewer did not raise the planted defect).
-  M13 is unmet: the best single audit matched 6 of 16, and the merged
-  two-model audit matched 9 of 16.
+  M13 is unmet: the best single audit matched 6 of 16. Four identical
+  two-model merged runs matched 9, 9, 6 and 3 of 16 (median 7.5; none reached
+  10), so the pre-registered rule fails and recall varies widely between runs.
+- A merged point is dropped only if severity, anchors, issue and fix all match,
+  so the same issue with a different fix stays as separate points. Coverage
+  lines may list items and point IDs with or without spaces after commas.
 - Tests: `test_memory_build.py` added; `test_commit_check.py`,
   `test_prompt_build.py`, `test_skill_contract.py` and `test_preflight.py` were
   extended. `references/validation.md` adds manual checks M10–M15.
