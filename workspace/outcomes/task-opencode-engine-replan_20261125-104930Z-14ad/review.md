@@ -1,15 +1,13 @@
 # Review — OpenCodeExecutionEngine implementation plan
-Version: 18
+Version: 19
 Model: gpt-5.6-sol-medium
 Verdict: CHANGES_REQUESTED
 
 ## Points
-1. P028 [major] (D11, D18, A15, S1, T1, F1, V1, C-1, In-3, In-5, Done) Slice 3 validates a caller-supplied artifact but still names no immutable source or acquisition step, and its generated credential file is not connected to `OPENCODE_SERVER_CREDENTIAL`; a fresh checkout therefore cannot reproduce the pinned cycle or authenticate the adapter → Specify the verified acquisition/cache contract and exact credential handoff/loading path; test both from a clean checkout before fixture capture.
-2. P029 [major] (A15, S1, T1, C-1, In-3, Done) `stop` sends SIGTERM/SIGKILL from a pid file, while “stale pid file handled” does not require process-identity verification; PID reuse or state tampering could kill an unrelated process → Persist and validate artifact identity plus a start token before signaling, refuse stale/tampered records without signals, and test reused-PID and tampered-state cases.
+1. P028 [major] (D11, D18, D29, A15, S1, T1, F1, V1, C-1, In-3, In-5, Done) `start` generates a new credential while `validate_config` reads the credential file once; after the sidecar crash/restart D11/D15 require operators to perform, the live orchestrator keeps the old value and cannot authenticate, so restart does not restore service without an unstated orchestrator restart → Preserve the verified credential across sidecar restarts or specify coordinated orchestrator reload/restart, and test crash→forget/start→authenticated segment with the intended operator procedure.
+2. P029 [major] (D29, A15, S1, T1, R1, V1, C-1, In-3, Done) Linux opens the pidfd after identity validation, leaving the exact exit/PID-reuse race between check and handle acquisition; macOS explicitly retains a check-to-kill race, so an unrelated process can still be signalled despite P029's requirement → Acquire and retain an identity-bound handle before validation and signal only through it; where unavailable, use a safe shutdown mechanism or refuse signalling, and test reuse precisely between validation and signal-handle acquisition.
 
 ## Coverage
-- D11, D18, F1, V1: P028
-- A15, S1, T1: P028, P029
-- ok: D4, D7, D8, D10, D15, R1
-
-## Pushback assessment
+- D11, D18, F1: P028
+- D29, A15, S1, T1, V1: P028, P029
+- R1: P029
