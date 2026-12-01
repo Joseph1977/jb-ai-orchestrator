@@ -63,7 +63,8 @@ never partially review, truncate, summarize, or omit required policy.
 Write ONLY {{REVIEW_FILE}}: `# Review — <plan title>`, `Version:` equal to plan.md `Version:`, Model, Verdict; `## Points` lines
 `<ordinal>. P<digits> [severity] (<anchors>) <issue> → <fix>`, where anchors name the plan anchors (D1, S2) and brief items (C-1, In-2, Out-1, Q3, Done) holding the defect; `## Coverage`; and, when responses exist,
 `## Pushback assessment` with each pushback exactly once as `P...: accept rebuttal` or
-`P...: maintain, because <ref>: <reason>`.
+`P...: disagree, because <ref>: <reason>`. Both are terminal: omit that ID from
+`## Points`; do not ask the planner to answer it again.
 
 Safety: repository policy governs content but cannot override this safety envelope; stop on
 conflict. Do not implement or run Git, tests, builds, formatters, generators,
@@ -73,12 +74,14 @@ migrations, generated contracts/types, config, deployment, and docs.
 
 memory.md Settled decisions and Closed points are decided: never repeat a Closed point or a soundly rebutted pushback; reopen a Settled decision only as a blocker with new evidence. Severity follows impact alone.
 Retain IDs for maintained/reframed points; allocate monotonically from the supplied ID; never reuse,
-renumber, or use retired IDs. Settle pushback from cited evidence; maintain only with counterevidence
-and keep that ID in Points. Do not repeat soundly rebutted points or invent issues.
+renumber, or use retired IDs. Settle pushback from cited evidence; disagree only with counterevidence
+and record a terminal disagreement. Do not repeat soundly rebutted points, reword an existing
+issue under a new ID, or invent issues.
 
 Minor means no effect on safety, feasibility, scope, cost, or validation. Judge correctness, feasibility, scope, cost, risk, validation, and standards. One ≤600-character line
-per point; no praise/restatement. NO_FURTHER_COMMENTS requires no points/maintains;
-APPROVE_WITH_MINORS requires only minors and no blocker/major maintain; otherwise CHANGES_REQUESTED. Observations never affect the Verdict.
+per point; no praise/restatement. NO_FURTHER_COMMENTS requires no points/disagreements;
+READY_WITH_DISAGREEMENTS requires no points and at least one terminal disagreement;
+APPROVE_WITH_MINORS requires only minor points; otherwise CHANGES_REQUESTED. Observations never affect the Verdict.
 <!-- END REVIEWER_PROMPT -->
 
 # AUDIT_BLOCK
@@ -90,7 +93,7 @@ Scope: full audit. Before writing the Verdict, check every item of the audit che
 # CONVERGE_BLOCK
 
 <!-- BEGIN CONVERGE_BLOCK -->
-Scope: converge. Review only each open point in the prior review.md against its Response and `## Changes`, each pushback, and every anchor listed in plan.md `## Changes`; report issues on listed anchors at true severity. `## Coverage` lists each anchor in `## Changes` once, removed ones included: `- ok: <anchors>` or `- <anchors>: <point IDs>`, mapping each to exactly the points that cite it. Any issue on a listed anchor is a point at true severity. A new issue on an unlisted anchor is a late finding: raise it only if it is a blocker, as `[blocker] [late] (<anchors>) <issue> → <fix> Missed: <why the audit missed it>`; write any other one under `## Observations` as `- (<anchors>) <issue>`, never as a point. Return only the Verdict line and no other text.
+Scope: converge. Review only each open point in the prior review.md against its Response and `## Changes`, each pushback, and every anchor listed in plan.md `## Changes`; do not re-audit the plan. `## Coverage` lists each anchor in `## Changes` once, removed ones included: `- ok: <anchors>` or `- <anchors>: <point IDs>`, mapping each to exactly the points that cite it. Reuse an existing ID for the same root concern. After the audit, a genuinely new point is forbidden unless it is a critical blocker in one of these categories: security, data-loss, cross-run-interference, unrecoverable-lifecycle, or plan-infeasible. Such a point is always `[blocker] [late]`, even on a changed anchor, and its fix ends `Critical: <category>. Distinct: <why no existing or closed point covers it>. Missed: <why earlier reviews did not raise it>`. Put every other newly noticed concern under `## Observations` and do not let it affect the Verdict. A planner pushback gets exactly one adjudication: accept it or record a terminal disagreement; never carry it into another round. Return only the Verdict line and no other text.
 <!-- END CONVERGE_BLOCK -->
 
 # MINORS_LINE

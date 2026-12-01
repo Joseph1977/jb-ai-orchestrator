@@ -2,9 +2,9 @@
 
 On Limit reached, read this file before asking the user or writing the limit commit.
 
-Trigger: review vN has open points (any verdict: `CHANGES_REQUESTED` or `APPROVE_WITH_MINORS`), or `memory.md` records `Audit: pending` (even after `NO_FURTHER_COMMENTS`, with open points 0/0/0), and N = limit → Limit reached. Never start plan vN+1 or raise the limit without the user's explicit K. Do not commit `plan-start vN+1`. Leave the recorded limit unchanged until that K is explicit. There is no consensus at the limit with open points.
+Trigger: review vN has open points (any verdict: `CHANGES_REQUESTED` or `APPROVE_WITH_MINORS`), or `memory.md` records `Audit: pending` (even after `NO_FURTHER_COMMENTS` or `READY_WITH_DISAGREEMENTS`, with open points 0/0/0), and N = limit → Limit reached. Never start plan vN+1 or raise the limit without the user's explicit K. Do not commit `plan-start vN+1`. Leave the recorded limit unchanged until that K is explicit. There is no consensus at the limit with open points.
 
-`NO_FURTHER_COMMENTS` goes to Consensus at any N ≤ limit. Feedback at consensus keeps its implicit one-round rule and is not this flow.
+When `memory.md` does not record `Audit: pending`, `NO_FURTHER_COMMENTS` and `READY_WITH_DISAGREEMENTS` go to Consensus at any N ≤ limit. Feedback at consensus keeps its implicit one-round rule and is not this flow.
 
 ## Estimate
 

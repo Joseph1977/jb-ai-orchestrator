@@ -69,11 +69,11 @@ only the title/header lines and the `## Response to review`, `## Changes` and `#
 # Review — <title>
 Version: N
 Model: <reviewer slug>
-Verdict: CHANGES_REQUESTED | APPROVE_WITH_MINORS | NO_FURTHER_COMMENTS
+Verdict: CHANGES_REQUESTED | APPROVE_WITH_MINORS | NO_FURTHER_COMMENTS | READY_WITH_DISAGREEMENTS
 
 ## Points
 1. P001 [blocker|major|minor] (D3, In-2) <issue> → <suggested fix>
-2. P002 [blocker] [late] (S2) <issue> → <fix> Missed: <why the audit missed it> <!-- converge only -->
+2. P002 [blocker] [late] (S2) <issue> → <fix> Critical: <category>. Distinct: <why no prior point covers it>. Missed: <why earlier reviews missed it> <!-- converge only -->
 
 ## Coverage
 - ok: C-1, C-2, In-1, Q1, Done, D1, D2, S1
@@ -83,7 +83,7 @@ Verdict: CHANGES_REQUESTED | APPROVE_WITH_MINORS | NO_FURTHER_COMMENTS
 - (S5) <non-blocker issue on an anchor not listed in plan.md `## Changes`>
 
 ## Pushback assessment <!-- omit in v1 -->
-P001: accept rebuttal | maintain, because <path/standard/brief ref>: <one line>
+P001: accept rebuttal | disagree, because <path/standard/brief ref>: <one line>
 ```
 
 `memory.md` (the orchestrator owns `memory.md` and writes it only through `memory_build.py`; agents
@@ -163,7 +163,7 @@ Model: <orchestrator identity>
 Iteration: N of <limit>
 Length caps: plan <n>, review <n>
 State: planning | planner-running | reviewing | reviewer-running | reviewed | limit-reached | awaiting-user | approved | stopped
-Outcome: none | consensus at iteration N of L, open points 0/0/0 | limit-reached at iteration L of L, open points b/m/n | stopped at iteration N of L (<reason>)
+Outcome: none | consensus at iteration N of L, open points 0/0/0 | ready-with-disagreements at iteration N of L, open points 0/0/0 | limit-reached at iteration L of L, open points b/m/n | stopped at iteration N of L (<reason>)
 Working branch: <approved non-protected branch>
 Branch authorization: approved-current@<sha> | from-<source-branch>@<sha>
 Planner mode: self | subagent
@@ -178,9 +178,9 @@ Next action: <one line>
 ```
 
 No caps means plan 250/review 150. Change only by explicit instruction plus dated brief feedback.
-Never record new commit/`Recovery:`. Resume: `git log -1 -- <task folder>`. No consensus
-`Outcome` has nonzero open points. A status without an `Outcome:` line (older run) uses the legacy
-rules in `commit_check.py`; `pre` rejects a new `brief v1` without it.
+Never record new commit/`Recovery:`. Resume: `git log -1 -- <task folder>`. Neither consensus nor
+ready-with-disagreements has nonzero open points. A status without an `Outcome:` line (older run)
+uses the legacy rules in `commit_check.py`; `pre` rejects a new `brief v1` without it.
 
 The limit may change only in `brief v1` or `feedback`. `brief.md` never records the iteration count,
 an `Iteration:` line, or this run's limit: agents read it.
@@ -196,7 +196,7 @@ Set `status.md` before `git add`:
 | `plan vN` | reviewing | N of L | none |
 | `review-start vN` | reviewer-running | N of L | none; `Next action` names attempt k |
 | `review vN` | reviewed | N of L | none; Open points, Trend, Next point ID recorded |
-| `consensus vN` | awaiting-user | N of L | consensus Outcome, open points 0/0/0 |
+| `consensus vN` | awaiting-user | N of L | consensus or ready-with-disagreements Outcome, open points 0/0/0 |
 | `limit-reached vN` | limit-reached | L of L | limit Outcome; Iteration and Open points copied from `review vN` |
 | `feedback vN` | planning | N of L′ | none |
 | `stopped vN` | stopped | N of L | stopped Outcome; `Stop reason` set |
@@ -273,16 +273,20 @@ Require exact unformatted `Version: N`, `Model: <expected>`, and other headers.
   `- ok: <items>` lines or as `- <items>: <point IDs>`; every point ID appears there and every listed
   ID is a point. No `[late]` and no `## Observations`.
 - `converge` scope: `## Coverage` lists exactly the anchors in plan.md `## Changes`, removed ones
-  included, and points may cite removed anchors. A new point naming none of them is late: only
-  `[blocker] [late]`, with `Missed: <reason>` in the fix; any other late issue is a
-  `- (<anchors>) <issue>` line under `## Observations`, which never cites a `## Changes` anchor.
+  included, and points may cite removed anchors. Every genuinely new point, including one on a
+  changed anchor, must be `[blocker] [late]` and end with all of
+  `Critical: <security|data-loss|cross-run-interference|unrecoverable-lifecycle|plan-infeasible>.`
+  `Distinct: <why no existing or closed point covers it>.` and `Missed: <reason>`. Any non-critical newly noticed issue is a
+  `- (<anchors>) <issue>` line under `## Observations`; it never becomes a point or another round.
+  The same root concern always reuses its existing ID.
 - Both scopes: a coverage line maps an item only to points that cite it, and an in-scope item a
   point cites is never `ok`. A mapping that omits a citing point is completed from the points'
   own anchors; an audit still maps every point from some item. In an audit of a seeded task, an
   `ok` ID the plan mentions mid-line but never defines as an anchor is ignored; any other unknown
   item fails. A maintained point may keep citing an anchor a later plan removed. `memory_build.py update`
   enforces the scope rules (exit 1 is a reviewer format failure).
-- With `Audit: pending`, `consensus` is refused; a `NO_FURTHER_COMMENTS` review then continues with
+- With `Audit: pending`, `consensus` is refused; a `NO_FURTHER_COMMENTS` or
+  `READY_WITH_DISAGREEMENTS` review then continues with
   `plan-start vN+1`, or at the limit commits `limit-reached vN` (open points may be 0/0/0).
 - Before `plan vN`, run `python3 -I -B "$SKILL_ROOT/scripts/memory_build.py" plan-check --repo
   "$ROOT" --task workspace/outcomes/<task>`. Exit 1 is a format failure (anchors, sections,
@@ -296,11 +300,13 @@ Require exact unformatted `Version: N`, `Model: <expected>`, and other headers.
   `accepted`, `partly accepted`, `pushed back`, or `closed by user`; only retired IDs use the last,
   and every retired ID in that review must use it.
 - `pushed back` and `partly accepted` include `Evidence: `. Every pushback has exactly one
-  assessment. Accept lines match `^P[0-9]{3,}: accept rebuttal$`; maintain lines match
-  `^P[0-9]{3,}: maintain, because .+: .+$`. Accept closes it; maintain keeps it open and in Points.
+  assessment. Accept lines match `^P[0-9]{3,}: accept rebuttal$`; disagreement lines match
+  `^P[0-9]{3,}: disagree, because .+: .+$`. Both close the point; disagreement is recorded in
+  memory with both reasons and is never placed in Points or sent through another round.
   No assessment is allowed for a non-pushback.
-- `CHANGES_REQUESTED` has a blocker/major. `APPROVE_WITH_MINORS` has points, all minor, with no
-  maintained blocker/major. `NO_FURTHER_COMMENTS` has no points or maintained pushback.
+- `CHANGES_REQUESTED` has a blocker/major. `APPROVE_WITH_MINORS` has points, all minor.
+  `NO_FURTHER_COMMENTS` has no points or disagreements. `READY_WITH_DISAGREEMENTS` has no points
+  and at least one terminal disagreement.
 - A Response reason or `## Plan` containing `defer`, `next round`, `next version`, `follow-up`, `TBD`
   or `TODO`, or a `## Plan` that points to an earlier version instead of restating it, fails format.
 - Enforce caps (default plan 250/review 150; a merged audit may use twice the review cap), one

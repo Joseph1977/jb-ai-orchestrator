@@ -23,12 +23,13 @@ You are the **orchestrator**. A planner writes `plan.md`; a reviewer from a diff
 
 | Setting | Default |
 |---|---|
-| `--max-iterations` | `4` |
+| `--max-iterations` | `3` |
 | models | require explicit available planner (`self` allowed) and different-family reviewer |
 | `--audit-reviewer-model` | off; when given, passes the same reviewer checks and runs only `audit`-scope reviews |
 | `--second-audit-model` | off (experiment); when given, every `audit` review also runs this independent reviewer and merges both |
 
-A new run without `--max-iterations` records `Iteration: 1 of 4`. Existing runs keep the limit in `status.md`.
+A new run without `--max-iterations` records `Iteration: 1 of 3`, allowing the audit plus at most
+two fix/verification rounds. Existing runs keep the limit in `status.md`.
 
 ### Model checks (before step 1, and on resume)
 
@@ -410,17 +411,22 @@ floor is still too large: stop and ask the user to retire or decide points.
    1. `NO_FURTHER_COMMENTS` at any N ≤ limit → Consensus; its Outcome open points are 0/0/0. If
       `memory.md` records `Audit: pending` (seeded or re-audit), the review was not an audit: treat
       it as `CHANGES_REQUESTED` (`commit_check.py` refuses that consensus).
-   2. Open points remain (`CHANGES_REQUESTED` or `APPROVE_WITH_MINORS`) and N = limit → digest-check/read
+   2. `READY_WITH_DISAGREEMENTS` at any N ≤ limit → Ready with disagreements; its Outcome open
+      points are 0/0/0. This verdict is valid only when the planner explicitly pushed back on an
+      existing point and the reviewer rejected that rebuttal once; new findings are never
+      disagreements. With `Audit: pending`, treat it as `CHANGES_REQUESTED`, as in rule 1.
+   3. Open points remain (`CHANGES_REQUESTED` or `APPROVE_WITH_MINORS`), or a closing verdict has
+      `Audit: pending`, and N = limit → digest-check/read
       `limit.md`, commit `limit-reached vN`; only an explicit user K continues.
-   3. `APPROVE_WITH_MINORS` and N < limit → Minors close.
-   4. `CHANGES_REQUESTED` and N < limit → commit `plan-start vN+1` with `Iteration: N+1 of L`, then plan
+   4. `APPROVE_WITH_MINORS` and N < limit → Minors close.
+   5. `CHANGES_REQUESTED`, or a closing verdict with `Audit: pending`, and N < limit → commit `plan-start vN+1` with `Iteration: N+1 of L`, then plan
       and review as usual.
 
 ### Minors close
 
 Only when N < limit: commit `plan-start vN+1` with `Iteration: N+1 of L`, render `prompt_build.py minors`,
-validate and commit `plan vN+1` at `reviewing`, then run Review. Consensus follows only a
-`NO_FURTHER_COMMENTS` review.
+validate and commit `plan vN+1` at `reviewing`, then run Review. Closure follows only a
+`NO_FURTHER_COMMENTS` or `READY_WITH_DISAGREEMENTS` review.
 
 ## Repository guard
 
@@ -508,12 +514,13 @@ from task files. Self-planner mode follows the same rendered rules.
 
 ## Consensus
 
-After no comments, use the current version:
+After no comments or a terminal disagreement verdict, use the current version:
 
-1. Keep plan unchanged; set `awaiting-user` and the consensus `Outcome`, commit `consensus`, and report
-   local-only status.
+1. Keep plan unchanged; set `awaiting-user` and either the consensus or
+   `ready-with-disagreements` `Outcome`, commit `consensus`, and report local-only status.
 2. Give iteration count, short plan summary, pushed-back IDs the reviewer accepted, and the
-   `memory.md` Observations; require explicit **go**.
+   terminal disagreement IDs with both positions, plus `memory.md` Observations; require explicit
+   **go**.
 3. On go in this chat, set `approved`, commit `approved`, then implement only the plan. After `approved`,
    the session ends; implementing changes to this skill runs outside the loop.
 4. Otherwise put dated feedback only in brief, set `planning`, run `memory_build.py feedback`

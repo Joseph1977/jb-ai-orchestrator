@@ -38,6 +38,11 @@ COVERAGE_OK = re.compile(r"^- ok: (.+)$")
 COVERAGE_POINTS = re.compile(r"^- ([^:]+?): (P[0-9]{3,}(?:, ?P[0-9]{3,})*)$")
 OBSERVATION = re.compile(r"^- \(([^()]+)\) (.+)$")
 ACCEPT = re.compile(r"^(P[0-9]{3,}): accept rebuttal$")
+DISAGREE = re.compile(r"^(P[0-9]{3,}): disagree, because (.+): (.+)$")
+CRITICAL = re.compile(
+    r"(?:^| )Critical: (security|data-loss|cross-run-interference|"
+    r"unrecoverable-lifecycle|plan-infeasible)(?:[.;]|$)"
+)
 PLAN_SECTIONS = ("## Response to review", "## Changes", "## Plan")
 SECOND_REVIEW = "review-2.md"
 CHECKLIST_CHARS = 2000
@@ -519,8 +524,9 @@ def canonical_coverage(memory: Memory, brief: str, plan: str | None) -> dict[str
 
 
 def parse_review(review: str) -> tuple[list[dict[str, Any]], dict[str, list[str]],
-                                      list[tuple[list[str], str]], set[str], list[str]]:
-    """Return points, coverage (item → IDs, [] for ok), observations, accepted rebuttals, failures."""
+                                      list[tuple[list[str], str]], set[str],
+                                      dict[str, str], list[str]]:
+    """Return points, coverage, observations, accepted/disagreed rebuttals, and failures."""
     failures: list[str] = []
     points: list[dict[str, Any]] = []
     for line in (raw.rstrip() for raw in section(review, "## Points") or []):
@@ -565,17 +571,30 @@ def parse_review(review: str) -> tuple[list[dict[str, Any]], dict[str, list[str]
                              match.group(2)))
     if observation_body is not None and not observations:
         failures.append("## Observations is present but empty")
-    accepted = {ACCEPT.match(line.strip()).group(1)
-                for line in section(review, "## Pushback assessment") or []
-                if ACCEPT.match(line.strip())}
-    return points, coverage, observations, accepted, failures
+    accepted: set[str] = set()
+    disagreed: dict[str, str] = {}
+    for raw in section(review, "## Pushback assessment") or []:
+        line = raw.strip()
+        if not line:
+            continue
+        accept, disagree = ACCEPT.match(line), DISAGREE.match(line)
+        point = accept.group(1) if accept else disagree.group(1) if disagree else None
+        if point is None:
+            failures.append(f"malformed pushback assessment: {line[:80]!r}")
+        elif point in accepted or point in disagreed:
+            failures.append(f"pushback assessment lists {point} twice")
+        elif accept:
+            accepted.add(point)
+        else:
+            disagreed[point] = f"{disagree.group(2)}: {disagree.group(3)}"
+    return points, coverage, observations, accepted, disagreed, failures
 
 
 def apply_review(memory: Memory, brief: str, plan: str, review: str, scope: str,
                  retired: list[str], next_id: str | None) -> dict[str, Any]:
     """Validate review.md against scope rules and fold it into memory; return status counts."""
     version = int(header(review, "Version") or 0)
-    points, coverage, observations, accepted, failures = parse_review(review)
+    points, coverage, observations, accepted, disagreed, failures = parse_review(review)
     anchors = plan_anchors(plan)[0]
     checklist = brief_items(brief) + list(anchors)
     listed = list(changes(plan)[0])
@@ -596,17 +615,28 @@ def apply_review(memory: Memory, brief: str, plan: str, review: str, scope: str,
             continue
         if point["id"] in memory.closed_ids() | retired_set:
             failures.append(f"{point['id']} reuses a closed or retired point ID")
-        if point["late"]:
+        if scope == "converge" and point["id"] not in previous:
             if scope == "audit":
                 failures.append(f"{point['id']} is tagged [late] in an audit review")
-            elif point["severity"] != "blocker":
-                failures.append(f"{point['id']} is a late finding below blocker; write it under "
-                                "## Observations")
-            elif " Missed: " not in f" {point['fix']}":
+            if not point["late"] or point["severity"] != "blocker":
+                failures.append(
+                    f"new converge point {point['id']} must be [blocker] [late]; "
+                    "non-critical findings cannot be introduced after the audit"
+                )
+            if not CRITICAL.search(point["fix"]):
+                failures.append(
+                    f"{point['id']} is new in converge but has no allowed "
+                    "'Critical: <category>' justification"
+                )
+            if " Distinct: " not in f" {point['fix']}":
+                failures.append(
+                    f"{point['id']} is new in converge but gives no "
+                    "'Distinct: <why no existing or closed point covers it>'"
+                )
+            if " Missed: " not in f" {point['fix']}":
                 failures.append(f"{point['id']} is late but gives no 'Missed: <reason>'")
-        elif scope == "converge" and not set(point["anchors"]) & set(listed):
-            failures.append(f"new {point['id']} names no anchor listed in ## Changes; raise it as "
-                            "[blocker] [late] or write it under ## Observations")
+        elif point["late"] and scope == "audit":
+            failures.append(f"{point['id']} is tagged [late] in an audit review")
     if scope == "audit" and any(line.startswith("- seed v") for line in memory.log):
         plan_text = "\n".join(section(plan, "## Plan") or [])
         mentioned = set(re.findall(rf"\b{ANCHOR}[a-z]?\b", plan_text))
@@ -646,19 +676,54 @@ def apply_review(memory: Memory, brief: str, plan: str, review: str, scope: str,
         unknown = [a for a in anchors_cited if a not in known]
         if unknown:
             failures.append(f"observation cites unknown anchors {unknown}")
-        on_changes = [a for a in anchors_cited if a in listed]
-        if on_changes:
-            failures.append(f"observation cites {on_changes}, listed in ## Changes; an issue on a "
-                            "changed anchor is a point")
     if failures:
         raise FormatError(failures)
 
     response_rows = responses(plan)
+    pushed_back = {pid for pid, (decision, _reason) in response_rows.items()
+                   if decision == "pushed back"}
+    assessments = accepted | set(disagreed)
+    missing_assessments = pushed_back - assessments
+    extra_assessments = assessments - pushed_back
+    if missing_assessments:
+        failures.append(
+            "pushback assessment is missing " + ", ".join(sorted(missing_assessments))
+        )
+    if extra_assessments:
+        failures.append(
+            "pushback assessment names non-pushback " + ", ".join(sorted(extra_assessments))
+        )
+    still_open_disagreements = set(disagreed) & set(point_ids)
+    if still_open_disagreements:
+        failures.append(
+            "disagreed pushbacks are terminal and must not remain in ## Points: "
+            + ", ".join(sorted(still_open_disagreements))
+        )
+    still_open_accepted = accepted & set(point_ids)
+    if still_open_accepted:
+        failures.append(
+            "accepted rebuttals close the point and must not remain in ## Points: "
+            + ", ".join(sorted(still_open_accepted))
+        )
+    verdict = header(review, "Verdict") or "unknown"
+    severities = [point["severity"] for point in points]
+    expected_verdict = (
+        "CHANGES_REQUESTED" if set(severities) & {"blocker", "major"}
+        else "APPROVE_WITH_MINORS" if points
+        else "READY_WITH_DISAGREEMENTS" if disagreed
+        else "NO_FURTHER_COMMENTS"
+    )
+    if verdict != expected_verdict:
+        failures.append(f"Verdict must be {expected_verdict} for this review, got {verdict}")
+    if failures:
+        raise FormatError(failures)
+
     listed_changes = changes(plan)[0]
     closed_now = [pid for pid in previous if pid not in point_ids and pid not in retired_set]
     for pid in closed_now:
         old = previous[pid]
-        kind = "rebuttal accepted" if pid in accepted else "fixed"
+        kind = ("rebuttal accepted" if pid in accepted
+                else "disagreement" if pid in disagreed else "fixed")
         late = " [late]" if old["late"] else ""
         memory.closed.append(short(
             f"- {pid} [{old['severity']}]{late} ({', '.join(old['anchors'])}) closed v{version} "
@@ -668,12 +733,18 @@ def apply_review(memory: Memory, brief: str, plan: str, review: str, scope: str,
                 if pid in tokens:
                     upsert(memory, anchor, f"{pid} (v{version})",
                            "removed" if change_kind == "removed" else what)
-        else:
+        elif kind == "rebuttal accepted":
             reason = response_rows.get(pid, ("", ""))[1]
             for anchor in old["anchors"]:
                 if anchor != "legacy":
                     upsert(memory, anchor, f"{pid} (v{version})",
                            "rebuttal accepted: " + short(reason, 200))
+        else:
+            planner_reason = response_rows.get(pid, ("", ""))[1]
+            memory.closed[-1] = short(
+                memory.closed[-1] + f" | planner: {planner_reason} | reviewer: {disagreed[pid]}",
+                LINE_CHARS,
+            )
     for anchor, (change_kind, _tokens, what) in listed_changes.items():
         if anchor in memory.settled:
             refs, _old = memory.settled[anchor]
@@ -707,8 +778,6 @@ def apply_review(memory: Memory, brief: str, plan: str, review: str, scope: str,
         memory.observations.append(short(f"- v{version} ({', '.join(anchors_cited)}): {text}",
                                          LINE_CHARS))
     decisions = [row[0] for pid, row in response_rows.items()]
-    verdict = header(review, "Verdict") or "unknown"
-    severities = [point["severity"] for point in points]
     open_counts = "/".join(str(severities.count(s)) for s in ("blocker", "major", "minor"))
     memory.log.append(
         f"- v{version} {scope}: responses {len(decisions)} (accepted {decisions.count('accepted')}, "
@@ -722,7 +791,8 @@ def apply_review(memory: Memory, brief: str, plan: str, review: str, scope: str,
     return {
         "open": open_counts, "new": counts["new"], "late": counts["late"],
         "observations": len(observations), "maintained": counts["maintained"],
-        "closed": len(closed_now), "next_id": point_id(max(highest + 1, floor)),
+        "closed": len(closed_now), "disagreements": len(disagreed),
+        "next_id": point_id(max(highest + 1, floor)),
     }
 
 
@@ -740,8 +810,9 @@ def merge_reviews(primary: str, second: str, next_id: str) -> tuple[str, dict[st
     normalized issue and fix words) or keeps an earlier ID that the primary also keeps or whose
     rebuttal it accepted; every other new point gets the next free ID. Coverage is the union of both.
     """
-    points, coverage, _obs, accepted, _failures = parse_review(primary)
-    extra, extra_coverage, _obs2, _accepted2, _failures2 = parse_review(second)
+    points, coverage, _obs, accepted, disagreed, _failures = parse_review(primary)
+    adjudicated = accepted | set(disagreed)
+    extra, extra_coverage, _obs2, _accepted2, _disagreed2, _failures2 = parse_review(second)
     start = number(next_id)
     following = max([start - 1] + [number(p["id"]) for p in points]) + 1
     primary_ids = {p["id"] for p in points}
@@ -751,7 +822,7 @@ def merge_reviews(primary: str, second: str, next_id: str) -> tuple[str, dict[st
     duplicates = 0
     for point in extra:
         key, earlier = _point_key(point), number(point["id"]) < start
-        if key in seen or (earlier and (point["id"] in primary_ids or point["id"] in accepted)):
+        if key in seen or (earlier and (point["id"] in primary_ids or point["id"] in adjudicated)):
             mapping[point["id"]] = seen.get(key) or (point["id"] if point["id"] in primary_ids
                                                       else None)
             duplicates += 1
@@ -773,7 +844,8 @@ def merge_reviews(primary: str, second: str, next_id: str) -> tuple[str, dict[st
             ok_items.append(item)
     severities = {p["severity"] for p in merged}
     verdict = ("CHANGES_REQUESTED" if severities & {"blocker", "major"}
-               else "APPROVE_WITH_MINORS" if merged else "NO_FURTHER_COMMENTS")
+               else "APPROVE_WITH_MINORS" if merged
+               else "READY_WITH_DISAGREEMENTS" if disagreed else "NO_FURTHER_COMMENTS")
     lines = [primary.splitlines()[0], f"Version: {header(primary, 'Version')}",
              f"Model: {header(primary, 'Model')} + {header(second, 'Model')}",
              f"Verdict: {verdict}", "", "## Points"]

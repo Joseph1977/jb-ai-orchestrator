@@ -412,6 +412,10 @@ COUNTS = re.compile(r"[0-9]+/[0-9]+/[0-9]+")
 OUTCOME_CONSENSUS = re.compile(
     r"consensus at iteration ([0-9]+) of ([0-9]+), open points ([0-9]+/[0-9]+/[0-9]+)"
 )
+OUTCOME_READY = re.compile(
+    r"ready-with-disagreements at iteration ([0-9]+) of ([0-9]+), "
+    r"open points ([0-9]+/[0-9]+/[0-9]+)"
+)
 OUTCOME_LIMIT = re.compile(
     r"limit-reached at iteration ([0-9]+) of ([0-9]+), open points ([0-9]+/[0-9]+/[0-9]+)"
 )
@@ -640,25 +644,32 @@ def _current_checks(
         if outcome != ctx.outcome:
             failures.append(f"{step} must keep Outcome {ctx.outcome!r}, got {outcome!r}")
     elif step == "consensus":
-        expected = f"consensus at iteration {count} of {limit}, open points 0/0/0"
         if ctx.audit_pending():
             failures.append(
                 "consensus is rejected: memory.md records Audit: pending, so the latest review "
                 "is not a full audit; run an audit review first"
             )
-        if not review or review["version"] != version or review["verdict"] != "NO_FURTHER_COMMENTS":
+        closing_verdicts = {"NO_FURTHER_COMMENTS", "READY_WITH_DISAGREEMENTS"}
+        if not review or review["version"] != version or review["verdict"] not in closing_verdicts:
             got = "none" if not review else f"v{review['version']} {review['verdict']}"
             failures.append(
                 f"consensus requires the latest committed review at version {version} with "
-                f"Verdict NO_FURTHER_COMMENTS, got {got}"
+                f"a closing verdict, got {got}"
             )
+        expected = (
+            f"ready-with-disagreements at iteration {count} of {limit}, open points 0/0/0"
+            if review and review["verdict"] == "READY_WITH_DISAGREEMENTS"
+            else f"consensus at iteration {count} of {limit}, open points 0/0/0"
+        )
         if outcome != expected:
             failures.append(f"consensus must set Outcome {expected!r}, got {outcome!r}")
         if open_points != "0/0/0":
             failures.append(f"consensus must record Open points 0/0/0, got {open_points}")
     elif step == "limit-reached":
         pending = ctx.audit_pending()
-        verdicts = OPEN_VERDICTS | ({"NO_FURTHER_COMMENTS"} if pending else set())
+        verdicts = OPEN_VERDICTS | (
+            {"NO_FURTHER_COMMENTS", "READY_WITH_DISAGREEMENTS"} if pending else set()
+        )
         if not review or review["version"] != version or review["verdict"] not in verdicts:
             got = "none" if not review else f"v{review['version']} {review['verdict']}"
             failures.append(
@@ -703,9 +714,11 @@ def _current_checks(
                 f"stopped Outcome reason {match.group(3)!r} must equal Stop reason {reason!r}"
             )
     elif step == "approved":
-        if outcome != ctx.outcome or not OUTCOME_CONSENSUS.fullmatch(outcome or ""):
+        if outcome != ctx.outcome or not (
+            OUTCOME_CONSENSUS.fullmatch(outcome or "") or OUTCOME_READY.fullmatch(outcome or "")
+        ):
             failures.append(
-                f"approved must keep the consensus Outcome {ctx.outcome!r}, got {outcome!r}"
+                f"approved must keep the closing Outcome {ctx.outcome!r}, got {outcome!r}"
             )
     return failures
 

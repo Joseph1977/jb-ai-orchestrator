@@ -225,6 +225,14 @@ class BuilderTests(unittest.TestCase):
         for name in ("AUDIT_BLOCK", "CONVERGE_BLOCK", "CHECKLIST_LINE"):
             self.assertNotIn("{{", block(name))
 
+    def test_converge_forbids_noncritical_new_points_and_terminates_pushback(self) -> None:
+        text = self.run_builder(
+            *self.args("reviewer", **{"--scope": "converge"})
+        ).stdout.decode("utf-8")
+        self.assertIn("a genuinely new point is forbidden unless it is a critical blocker", text)
+        self.assertIn("A planner pushback gets exactly one adjudication", text)
+        self.assertIn("record a terminal disagreement", text)
+
     def test_checklist_is_required_for_audit_only_and_validated(self) -> None:
         cases = (
             ("reviewer", {"--checklist": None}),

@@ -219,21 +219,35 @@ class UpdateTests(unittest.TestCase):
 
     def test_converge_routes_new_points_on_unlisted_anchors(self) -> None:
         unlisted = review(2, "1. P002 [major] (S1) x → y\n", "- ok: D2\n")
-        self.assertIn("names no anchor listed",
+        self.assertIn("must be [blocker] [late]",
                       self.failures(audited_memory(), plan_v2(), unlisted, "converge"))
         minor_late = review(2, "1. P002 [minor] [late] (S1) x → y Missed: z\n", "- ok: D2\n")
-        self.assertIn("below blocker",
+        self.assertIn("must be [blocker] [late]",
                       self.failures(audited_memory(), plan_v2(), minor_late, "converge"))
         no_reason = review(2, "1. P002 [blocker] [late] (S1) x → y\n", "- ok: D2\n")
         self.assertIn("no 'Missed: <reason>'",
                       self.failures(audited_memory(), plan_v2(), no_reason, "converge"))
+        no_distinction = review(
+            2,
+            "1. P002 [blocker] [late] (S1) x → y. Critical: security. Missed: hidden\n",
+            "- ok: D2\n",
+        )
+        self.assertIn("gives no 'Distinct:",
+                      self.failures(audited_memory(), plan_v2(), no_distinction, "converge"))
+        noncritical_changed = review(
+            2, "1. P002 [major] (D2) another concern → fix it\n", "- D2: P002\n"
+        )
+        self.assertIn("non-critical findings cannot be introduced after the audit",
+                      self.failures(audited_memory(), plan_v2(), noncritical_changed, "converge"))
         wrong_coverage = review(2, "", "- ok: D2, S1\n", "NO_FURTHER_COMMENTS")
         self.assertIn("exactly the ## Changes anchors",
                       self.failures(audited_memory(), plan_v2(), wrong_coverage, "converge"))
 
     def test_converge_closes_points_settles_and_keeps_observations(self) -> None:
         memory = audited_memory()
-        text = review(2, "1. P002 [blocker] [late] (S1) gap → fix Missed: hidden\n", "- ok: D2\n",
+        text = review(2, "1. P002 [blocker] [late] (S1) gap → fix. "
+                      "Critical: security. Distinct: unrelated to P001. Missed: hidden\n",
+                      "- ok: D2\n",
                       extra="\n## Observations\n- (D1) wording could be tighter\n")
         result = memory_build.apply_review(memory, BRIEF, plan_v2(), text, "converge", [], "P002")
         self.assertEqual((result["closed"], result["late"], result["observations"]), (1, 1, 1))
@@ -255,19 +269,22 @@ class UpdateTests(unittest.TestCase):
         self.assertIn("exactly the ## Changes anchors",
                       self.failures(audited_memory(), plan, uncovered, "converge"))
         memory = audited_memory()
-        text = review(2, "1. P002 [major] (S1, In-1) removing S1 drops the In-1 test → restore it\n",
+        text = review(2, "1. P002 [blocker] [late] (S1, In-1) removing S1 drops the In-1 test → "
+                      "restore it. Critical: plan-infeasible. Distinct: P001 only bounded time. "
+                      "Missed: removal introduced it\n",
                       "- ok: D2\n- S1: P002\n")
         result = memory_build.apply_review(memory, BRIEF, plan, text, "converge", [], "P002")
-        self.assertEqual(result["new"], 1)
+        self.assertEqual(result["late"], 1)
         rendered = memory.render()
-        self.assertIn("- P002 [major] (S1, In-1) new v2:", rendered)
+        self.assertIn("- P002 [blocker] [late] (S1, In-1) late v2:", rendered)
         self.assertNotIn("S1", rendered.split("## Coverage")[1].split("## Open points")[0])
 
-    def test_observation_cannot_cite_a_changed_anchor(self) -> None:
+    def test_noncritical_new_concern_on_changed_anchor_is_an_observation(self) -> None:
         text = review(2, "", "- ok: D2\n", "NO_FURTHER_COMMENTS",
                       extra="\n## Observations\n- (D2) the new bound is never enforced\n")
-        self.assertIn("observation cites ['D2'], listed in ## Changes",
-                      self.failures(audited_memory(), plan_v2(), text, "converge"))
+        memory = audited_memory()
+        result = memory_build.apply_review(memory, BRIEF, plan_v2(), text, "converge", [], "P002")
+        self.assertEqual((result["open"], result["observations"]), ("0/0/0", 1))
 
     def test_coverage_must_match_point_anchors(self) -> None:
         wrong_item = REVIEW_V1.replace("- ok: C-2, In-1, Out-1, Q1, Q2, Done, D1, S1",
@@ -300,6 +317,28 @@ class UpdateTests(unittest.TestCase):
                                            "P001")
         self.assertEqual(result["new"], 1)
 
+    def test_reviewer_disagreement_is_terminal_and_not_open(self) -> None:
+        plan = plan_v2().replace(
+            "| P001 | accepted | Bounded. |",
+            "| P001 | pushed back | Existing deadline is bounded. Evidence: brief C-1 |",
+        )
+        text = review(
+            2,
+            "None.\n",
+            "- ok: D2\n",
+            "READY_WITH_DISAGREEMENTS",
+            extra="\n## Pushback assessment\n"
+                  "P001: disagree, because src/app.py#deadline: the bound is not executable\n",
+        )
+        memory = audited_memory()
+        result = memory_build.apply_review(memory, BRIEF, plan, text, "converge", [], "P002")
+        self.assertEqual((result["open"], result["disagreements"]), ("0/0/0", 1))
+        rendered = memory.render()
+        self.assertNotIn("P001", rendered.split("## Open points")[1].split("## Observations")[0])
+        self.assertIn("closed v2 disagreement", rendered)
+        self.assertIn("planner:", rendered)
+        self.assertIn("reviewer:", rendered)
+
     def test_mentioned_ok_ids_are_ignored_only_in_a_seeded_audit(self) -> None:
         plan = PLAN_V1.replace("- D2 (C-1) Deadline.", "- D2 (C-1) Deadline. A7 holds; A9a too.")
         text = REVIEW_V1.replace("Done, D1, S1", "Done, D1, S1, A7, A9a")
@@ -321,7 +360,9 @@ class UpdateTests(unittest.TestCase):
                               "- S1 removed (consistency): extraction dropped.\n").replace(
             "### S1 — Extraction\nEntry: branch cut. Exit: tests green.\n", "")
         memory = audited_memory()
-        point = "1. P002 [major] (S1, In-1) removing S1 drops the In-1 test → restore it\n"
+        point = ("1. P002 [blocker] [late] (S1, In-1) removing S1 drops the In-1 test → "
+                 "restore it. Critical: plan-infeasible. Distinct: P001 only bounded time. "
+                 "Missed: removal introduced it\n")
         memory_build.apply_review(memory, BRIEF, plan, review(2, point, "- ok: D2\n- S1: P002\n"),
                                   "converge", [], "P002")
         plan3 = plan.replace("Version: 2", "Version: 3").replace(
@@ -392,7 +433,7 @@ class MergeTests(unittest.TestCase):
 
     def test_coverage_accepts_lists_without_spaces(self) -> None:
         spaced = SECOND_V1.replace("- C-1, D2: P001", "- C-1,D2: P001,P002")
-        points, coverage, _o, _a, failures = memory_build.parse_review(spaced)
+        points, coverage, _o, _a, _d, failures = memory_build.parse_review(spaced)
         self.assertEqual(failures, [])
         self.assertEqual(coverage["D2"], ["P001", "P002"])
 
@@ -407,7 +448,7 @@ class MergeTests(unittest.TestCase):
         primary = review(2, "1. P004 [major] (D2) Still unbounded → Bound it.",
                          "- ok: C-1, C-2, In-1, Out-1, Q1, Q2, Done, D1, S1\n- D2: P004",
                          extra="\n## Pushback assessment\nP003: accept rebuttal\n"
-                               "P004: maintain, because brief C-1: unbounded\n")
+                               "P004: disagree, because brief C-1: unbounded\n")
         second = review(2, "1. P003 [major] (D1) Rebutted again → x\n"
                            "2. P004 [major] (D2) Same ID → y\n3. P005 [minor] (S1) New → z",
                         "- ok: C-1, C-2, In-1, Out-1, Q1, Q2, Done\n- D1: P003\n- D2: P004\n"
@@ -418,7 +459,7 @@ class MergeTests(unittest.TestCase):
         self.assertNotIn("P003 [major]", merged)
         self.assertIn("- ok: C-1, C-2, In-1, Out-1, Q1, Q2, Done, D1\n", merged)
         self.assertTrue(merged.endswith("## Pushback assessment\nP003: accept rebuttal\n"
-                                        "P004: maintain, because brief C-1: unbounded\n"))
+                                        "P004: disagree, because brief C-1: unbounded\n"))
 
     def test_verdict_is_recomputed_from_merged_points(self) -> None:
         clean = review(1, "None", "- ok: C-1, C-2, In-1, Out-1, Q1, Q2, Done, D1, D2, S1",

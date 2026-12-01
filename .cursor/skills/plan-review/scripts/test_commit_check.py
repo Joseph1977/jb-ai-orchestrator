@@ -986,6 +986,16 @@ class CurrentFormatTests(HistoryFixture):
         self.assertNotIn("note", result)
         self.assertNotIn("memory_note", result)
 
+    def test_ready_with_disagreements_closes_and_can_be_approved(self) -> None:
+        self.cbrief()
+        self.round_(1, "READY_WITH_DISAGREEMENTS", 4)
+        outcome = "ready-with-disagreements at iteration 1 of 4, open points 0/0/0"
+        self.consensus(1, 4, outcome=outcome)
+        self.step("approved", 1, {"status.md": self.cstatus(
+            "approved", 1, 4, outcome=outcome)})
+        result = self.history()
+        self.assertTrue(result["ok"], json.dumps(result, indent=2))
+
     def test_brief_without_memory_rejected(self) -> None:
         self.assert_pre_rejects("brief", 1, {"brief.md": "# Brief\n",
                                              "status.md": self.cstatus("planning")},
@@ -1204,14 +1214,14 @@ class CurrentFormatTests(HistoryFixture):
         self.round_(1, "CHANGES_REQUESTED", 4, "1/0/0")
         self.consensus(1, 4, valid=False, run_post=False)
 
-        self.assertIn("Verdict NO_FURTHER_COMMENTS", self.failures())
+        self.assertIn("with a closing verdict", self.failures())
 
     def test_consensus_after_awm_without_new_review_rejected(self) -> None:
         self.cbrief()
         self.round_(1, "APPROVE_WITH_MINORS", 4, "0/0/1")
         self.assert_pre_rejects("consensus", 1, {"status.md": self.cstatus(
             "awaiting-user", 1, 4, outcome="consensus at iteration 1 of 4, open points 0/0/0")},
-            "Verdict NO_FURTHER_COMMENTS")
+            "with a closing verdict")
 
     def test_limit_change_outside_feedback_rejected(self) -> None:
         self.cbrief()
@@ -1261,7 +1271,7 @@ class CurrentFormatTests(HistoryFixture):
         self.round_(1, "NO_FURTHER_COMMENTS", 4)
         self.consensus(1, 4)
         self.assert_pre_rejects("approved", 1, {"status.md": self.cstatus("approved", 1, 4)},
-                                "approved must keep the consensus Outcome")
+                                "approved must keep the closing Outcome")
 
     def test_outcome_matches_iteration_and_open_points(self) -> None:
         self.cbrief()

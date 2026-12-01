@@ -518,7 +518,7 @@ class StaticContractTests(unittest.TestCase):
             "`closed by user`; only retired IDs use the last, and every retired ID in that review "
             "must use it.",
             "Accept lines match `^P[0-9]{3,}: accept rebuttal$`",
-            "maintain lines match `^P[0-9]{3,}: maintain, because .+: .+$`",
+            "disagreement lines match `^P[0-9]{3,}: disagree, because .+: .+$`",
         ):
             self.assertEqual(operations.count(contract), 1, contract)
 
@@ -563,7 +563,7 @@ class HonestLimitContractTests(unittest.TestCase):
         ):
             self.assertIn(sentence, audit)
         for kept in ("allocate monotonically from the supplied ID", "never reuse, renumber, or use "
-                     "retired IDs", "Settle pushback from cited evidence", "maintain only with "
+                     "retired IDs", "Settle pushback from cited evidence", "disagree only with "
                      "counterevidence", "Minor means no effect on safety, feasibility, scope, cost, "
                      "or validation"):
             self.assertIn(kept, self.reviewer)
@@ -573,10 +573,10 @@ class HonestLimitContractTests(unittest.TestCase):
         for sentence in (
             "Review only each open point in the prior review.md against its Response and "
             "`## Changes`, each pushback, and every anchor listed in plan.md `## Changes`",
-            "A new issue on an unlisted anchor is a late finding: raise it only if it is a "
-            "blocker, as `[blocker] [late] (<anchors>) <issue> → <fix> Missed: <why the audit "
-            "missed it>`",
-            "write any other one under `## Observations`",
+            "a genuinely new point is forbidden unless it is a critical blocker",
+            "Such a point is always `[blocker] [late]`, even on a changed anchor",
+            "Put every other newly noticed concern under `## Observations`",
+            "A planner pushback gets exactly one adjudication",
         ):
             self.assertIn(sentence, converge)
         for name in ("AUDIT_BLOCK", "CONVERGE_BLOCK"):
@@ -662,10 +662,12 @@ class HonestLimitContractTests(unittest.TestCase):
         decide = " ".join(decide.split())
         order = (
             "`NO_FURTHER_COMMENTS` at any N ≤ limit → Consensus",
-            "Open points remain (`CHANGES_REQUESTED` or `APPROVE_WITH_MINORS`) and N = limit → ",
+            "Open points remain (`CHANGES_REQUESTED` or `APPROVE_WITH_MINORS`), or a closing verdict "
+            "has `Audit: pending`, and N = limit → ",
             "commit `limit-reached vN`",
             "`APPROVE_WITH_MINORS` and N < limit → Minors close",
-            "`CHANGES_REQUESTED` and N < limit → commit `plan-start vN+1` with `Iteration: N+1 of L`",
+            "`CHANGES_REQUESTED`, or a closing verdict with `Audit: pending`, and N < limit → commit "
+            "`plan-start vN+1` with `Iteration: N+1 of L`",
         )
         positions = [decide.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
@@ -675,7 +677,11 @@ class HonestLimitContractTests(unittest.TestCase):
         minors = " ".join(self.skill.split("### Minors close", 1)[1].split("## Repository guard", 1)[0].split())
         self.assertIn("Only when N < limit: commit `plan-start vN+1` with `Iteration: N+1 of L`", minors)
         self.assertIn("validate and commit `plan vN+1` at `reviewing`, then run Review", minors)
-        self.assertIn("Consensus follows only a `NO_FURTHER_COMMENTS` review.", minors)
+        self.assertIn(
+            "Closure follows only a `NO_FURTHER_COMMENTS` or "
+            "`READY_WITH_DISAGREEMENTS` review.",
+            minors,
+        )
         for gone in ("max(limit", "`minors`", "awaiting-user"):
             self.assertNotIn(gone, minors)
         consensus = self.skill.split("## Consensus", 1)[1].split("## Triggers", 1)[0]
